@@ -45,12 +45,14 @@ import { getPreference, setPreference } from './preferences.js';
 export const ENABLED_KEY = 'soundEffects';
 export const DEFAULT_ENABLED = 'on';
 
-// Two samples per category - playSound picks one at random each time so
-// repeated actions (a long Auto Finish run especially) don't all sound
-// identical.
+// One or more samples per category - playSound picks one at random each
+// time, so a category with two doesn't repeat identically. cardFlip and
+// cardPlace use only their "2" sample (Mike's pick by ear, 2026-12-01);
+// the rate/gain jitter below still keeps repeats from sounding mechanical.
+// card-flip.wav, card-place.wav and card-slide.wav are unused.
 export const SOUND_FILES = {
-  cardFlip: ['assets/sfx/card-flip.wav', 'assets/sfx/card-flip2.wav'],
-  cardPlace: ['assets/sfx/card-place.wav', 'assets/sfx/card-place2.wav'],
+  cardFlip: ['assets/sfx/card-flip2.wav'],
+  cardPlace: ['assets/sfx/card-place2.wav'],
   stackMove: ['assets/sfx/stack-move.wav', 'assets/sfx/stack-move2.wav'],
   stockDraw: ['assets/sfx/stock-draw.wav', 'assets/sfx/stock-draw2.wav'],
 };

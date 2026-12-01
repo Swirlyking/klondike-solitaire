@@ -13,9 +13,11 @@ test('sound effects default to on; only an explicit off turns them off', () => {
   assert.equal(isEnabledValue('off'), false);
 });
 
-test('every category has two samples, and every sample file exists', () => {
+test('every category has at least one sample, and every sample file exists', () => {
+  assert.deepEqual(SOUND_FILES.cardFlip, ['assets/sfx/card-flip2.wav'], 'chosen by ear');
+  assert.deepEqual(SOUND_FILES.cardPlace, ['assets/sfx/card-place2.wav'], 'chosen by ear');
   for (const [category, urls] of Object.entries(SOUND_FILES)) {
-    assert.equal(urls.length, 2, category);
+    assert.ok(urls.length >= 1, category);
     for (const url of urls) assert.ok(existsSync(new URL(`./${url}`, import.meta.url)), url);
   }
   assert.deepEqual(Object.keys(SOUND_FILES).sort(), ['cardFlip', 'cardPlace', 'stackMove', 'stockDraw']);
@@ -29,6 +31,7 @@ test('pickSample covers both samples and never goes out of range', () => {
   assert.equal(pickSample(urls, () => 0.999999), 'b');
   assert.equal(pickSample(urls, () => 1), 'b'); // defensive: a random() that returns 1
   assert.equal(pickSample([], () => 0.3), null);
+  assert.equal(pickSample(['only'], () => 0.99), 'only');
 });
 
 test('jitter stays within ±amount of 1', () => {
