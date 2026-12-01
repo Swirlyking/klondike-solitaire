@@ -72,8 +72,10 @@ If you edit `mike-games-system/SYSTEM.md` or `MATRIX.md` as part of this, also a
 
 Solitaire has the family's strongest backup/restore, asset-preloading, and iOS safe-area handling, plus
 the only rigorous shuffle-fairness audit tool. It deliberately has no save/resume for the active deal (a
-legitimate design choice, not a gap) and no achievements system beyond basic best-record stats. Its
-`sfx.js` sound module exists but is intentionally dormant/unimported.
+legitimate design choice, not a gap) and no achievements system beyond basic best-record stats. Sound
+effects (`sfx.js`) are wired in as of December 2026: on by default, with a Sound Effects On/Off row in
+Settings, the 'ambient' iOS audio session, and a pointerup-based unlock. Read `sfx.js`'s header notes
+before touching the iOS unlock. Real-iPhone/iPad behavior has to be tested by hand.
 
 Solitaire is also the **reference implementation of the Standard Settings Architecture** (`SYSTEM.md` §06):
 Settings ends with Support Mike's Games → Feedback → Reload App → (dev-only) Testing → version footer,

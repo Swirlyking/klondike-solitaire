@@ -13,16 +13,16 @@ export const CURRENT_BACKUP_VERSION = 1;
 
 // Builds the exportable backup object from the caller's current preference
 // values. Deliberately an explicit allowlist of fields (faceDesign,
-// cardStyle, cardBack, drawCount, stats) rather than a blind dump of
+// cardStyle, cardBack, drawCount, soundEffects, stats) rather than a blind dump of
 // everything in storage - ephemeral/internal state (e.g. the Home Screen
 // icon notice's migration/dismissal markers) is never passed in here in
 // the first place, so it can't end up in a backup by accident.
-export function buildBackup({ faceDesign, cardStyle, cardBack, drawCount, stats }) {
+export function buildBackup({ faceDesign, cardStyle, cardBack, drawCount, soundEffects, stats }) {
   return {
     app: BACKUP_APP_ID,
     backupVersion: CURRENT_BACKUP_VERSION,
     createdAt: new Date().toISOString(),
-    data: { faceDesign, cardStyle, cardBack, drawCount, stats },
+    data: { faceDesign, cardStyle, cardBack, drawCount, soundEffects, stats },
   };
 }
 
@@ -172,6 +172,17 @@ export function resolveRestorePatch(data, { validFaceDesignIds, validConditionId
     patch.drawCount = data.drawCount;
   }
 
+  // Added 2026-12-01 with sound effects. Older backups simply have no
+  // soundEffects key and leave the device's setting alone (see the
+  // faceDesign note above); an older app version restoring a newer backup
+  // ignores the key it doesn't know, so no backupVersion bump is needed.
+  if (data.soundEffects !== undefined) {
+    if (data.soundEffects !== 'on' && data.soundEffects !== 'off') {
+      return { ok: false, reason: 'invalid-soundEffects' };
+    }
+    patch.soundEffects = data.soundEffects;
+  }
+
   if (data.stats !== undefined && data.stats !== null) {
     if (!isValidStatsPayload(data.stats)) {
       return { ok: false, reason: 'invalid-stats' };
@@ -196,6 +207,7 @@ export const VALIDATION_ERROR_MESSAGES = {
   'invalid-cardStyle': "That backup contains a card style this version of Mike's Solitaire doesn't recognize, so nothing was restored.",
   'invalid-cardBack': "That backup contains a card back design this version of Mike's Solitaire doesn't recognize, so nothing was restored.",
   'invalid-drawCount': "That backup contains a deal style this version of Mike's Solitaire doesn't recognize, so nothing was restored.",
+  'invalid-soundEffects': "That backup contains a sound setting this version of Mike's Solitaire doesn't recognize, so nothing was restored.",
   'invalid-stats': "That backup's saved stats look corrupted, so nothing was restored.",
 };
 

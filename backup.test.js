@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildBackup, validateBackup, resolveRestorePatch, isValidStatsPayload, backupFilename,
-  BACKUP_APP_ID, CURRENT_BACKUP_VERSION, LEGACY_CARD_BACK_IDS,
+  BACKUP_APP_ID, CURRENT_BACKUP_VERSION, LEGACY_CARD_BACK_IDS, VALIDATION_ERROR_MESSAGES,
 } from './backup.js';
 
 // Mirrors script.js's real CARD_FACE_DESIGNS/CONDITIONS/CARD_BACKS
@@ -38,6 +38,7 @@ const SAMPLE_FIELDS = {
   cardStyle: 'worn',
   cardBack: 'parlor_red',
   drawCount: '3',
+  soundEffects: 'on',
   stats: {
     draw1: { plays: 0, wins: 0, fastestTimeSeconds: null, fewestMoves: null, lastWin: null },
     draw3: { plays: 12, wins: 3, fastestTimeSeconds: 145, fewestMoves: 98, lastWin: { timeSeconds: 145, moves: 98 } },
@@ -315,4 +316,27 @@ test('resolveRestorePatch: end-to-end with validateBackup - a backup with one ba
   const resolved = resolveRestorePatch(envelope.data, REGISTRIES);
   assert.equal(resolved.ok, false); // but the payload fails on the retired cardBack id
   assert.equal(resolved.reason, 'invalid-cardBack');
+});
+
+test('soundEffects round-trips through a backup', () => {
+  const backup = buildBackup({ cardStyle: 'worn', cardBack: 'parlor_red', drawCount: '3', soundEffects: 'off', stats: validStatsPayload() });
+  assert.equal(backup.data.soundEffects, 'off');
+  const result = resolveRestorePatch(backup.data, REGISTRIES);
+  assert.equal(result.ok, true);
+  assert.equal(result.patch.soundEffects, 'off');
+});
+
+test('resolveRestorePatch: a backup without soundEffects leaves the setting alone', () => {
+  const result = resolveRestorePatch({ drawCount: '1' }, REGISTRIES);
+  assert.equal(result.ok, true);
+  assert.equal('soundEffects' in result.patch, false);
+});
+
+test('resolveRestorePatch: rejects an unrecognized soundEffects value', () => {
+  for (const bad of ['yes', true, 1, null, '']) {
+    const result = resolveRestorePatch({ soundEffects: bad }, REGISTRIES);
+    assert.equal(result.ok, false, `soundEffects=${JSON.stringify(bad)} should be rejected`);
+    assert.equal(result.reason, 'invalid-soundEffects');
+    assert.ok(VALIDATION_ERROR_MESSAGES['invalid-soundEffects']);
+  }
 });
