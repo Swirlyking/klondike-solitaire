@@ -724,7 +724,7 @@ test('the flick records the tableau cycle exactly as tap-to-move does', () => {
   // committing; a flick must too, or the same card would be offered the
   // same column twice and the two gestures would disagree.
   const body = functionBody('commitFlickMove');
-  assert.match(body, /commitMove\(stack, source, sourceIndex, target, targetIndex\)/);
+  assert.match(body, /commitMove\(stack, source, sourceIndex, target, targetIndex(, options)?\)/);
   assert.match(body, /source === 'tableau' && target === 'tableau'[\s\S]{0,120}tableauClickMemory = \{ cardId: stack\[0\]\.id, destIndex: targetIndex \}/,
     'same bookkeeping executeClickMove does');
   assert.ok(body.indexOf('commitMove(') < body.indexOf('tableauClickMemory ='),

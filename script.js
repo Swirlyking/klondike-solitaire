@@ -46,6 +46,7 @@ import {
 } from './flick.js';
 import { generateVictoryPersonality, assignCardBehaviors, pickHeadline } from './victory.js';
 import { recordWin, getStatsForMode, applyWin, recordPlay } from './stats.js';
+import { initSoundEffects, playSound, onSoundEffectsTurnedOn, ENABLED_KEY as SOUND_EFFECTS_KEY, DEFAULT_ENABLED as SOUND_EFFECTS_DEFAULT } from './sfx.js';
 import { buildBackup, validateBackup, resolveRestorePatch, backupFilename, VALIDATION_ERROR_MESSAGES, LEGACY_CARD_BACK_IDS } from './backup.js';
 import { ensureIconGenerationMarker, shouldShowIconNotice, dismissIconNoticePermanently } from './pwa-icon-notice.js';
 import { ensureWhatsNewMarker, shouldShowWhatsNew, markWhatsNewSeen } from './whats-new.js';
@@ -721,6 +722,19 @@ function initIntro() {
         { id: 'off', label: 'Off' },
       ],
     },
+    {
+      // See sfx.js. On by default (decided 2026-12-01); on iPhone/iPad the
+      // sounds also follow the ring/silent switch via the 'ambient' audio
+      // session, so On never means "plays through a muted phone".
+      key: SOUND_EFFECTS_KEY,
+      label: 'Sound Effects',
+      default: SOUND_EFFECTS_DEFAULT,
+      variant: 'text',
+      options: [
+        { id: 'on', label: 'On' },
+        { id: 'off', label: 'Off' },
+      ],
+    },
   ];
 
   function findPreferenceSection(key) {
@@ -914,6 +928,10 @@ function initIntro() {
   // the ~180-220ms range that reads as a quick, snappy slide rather than a
   // slow float.
   const MOVE_GLIDE_MS = 200;
+  // How far ahead of a glide's arrival its place/stack sound starts - a
+  // touch early reads as simultaneous, since the sample's attack takes a
+  // few ms to build. Tune on-device by ear.
+  const MOVE_SOUND_LEAD_MS = 20;
   // The actual glide duration of whichever move most recently committed -
   // read by checkWin() so the post-win pause always waits out the real
   // animation instead of assuming MOVE_GLIDE_MS, which stopped being a safe
@@ -3001,6 +3019,7 @@ function initIntro() {
     // enough.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       inner.classList.add('flipped');
+      playSound('cardFlip');
       setTimeout(() => {
         wrapper.remove();
         el.style.visibility = '';
@@ -3263,6 +3282,7 @@ function initIntro() {
       moveCount++;
       updateMoves();
       render();
+      playSound('stockDraw');
       animateWasteDraw(drawn, stockRect, oldRectsById, () => { isDrawing = false; });
     } else if (state.waste.length) {
       resetTableauClickMemory();
@@ -3276,6 +3296,7 @@ function initIntro() {
       moveCount++;
       updateMoves();
       render();
+      playSound('stackMove'); // the waste gathered back into the stock
     }
   }
 
@@ -3296,7 +3317,7 @@ function initIntro() {
   // increment happening once, up front, by the caller. updateMoves() still
   // runs regardless, so toolbar state (Undo, Auto Finish availability)
   // stays live at every intermediate step either way.
-  function commitMove(cards, source, sourceIndex, target, targetIndex, { recordHistory = true, countMove = true } = {}) {
+  function commitMove(cards, source, sourceIndex, target, targetIndex, { recordHistory = true, countMove = true, soundDelayMs = null } = {}) {
     resetTableauClickMemory();
     clearHint();
     hideCardAnnotation(); // a real gameplay action dismisses whatever's showing
@@ -3325,6 +3346,12 @@ function initIntro() {
     }
     if (cardToFlip) demonstratedTipRules.push('covered_card');
     applyMove(state, cards, source, sourceIndex, target, targetIndex);
+    // Timed to the glide's arrival (every caller sets lastMoveGlideMs just
+    // before calling this), so it sounds like the card landing, not leaving.
+    // A flick commits on landing instead, and passes soundDelayMs: 0.
+    playSound(cards.length > 1 ? 'stackMove' : 'cardPlace', {
+      delayMs: soundDelayMs ?? Math.max(0, lastMoveGlideMs - MOVE_SOUND_LEAD_MS),
+    });
     demonstrateAutoTipRule(demonstratedTipRules);
     if (countMove) moveCount++;
     updateMoves();
@@ -3444,6 +3471,7 @@ function initIntro() {
     moveCount++;
     updateMoves();
     render();
+    playSound('stackMove', { delayMs: MOVE_GLIDE_MS - MOVE_SOUND_LEAD_MS });
 
     const revealDragged = hideDestElements(stack, 'tableau', targetIndex, null);
     const revealTarget = hideDestElements(targetStack, 'tableau', sourceIndex, null);
@@ -4772,8 +4800,8 @@ function initIntro() {
   // would disagree about the same card.
   //
   // commitMove clears the memory itself, so this has to come after it.
-  function commitFlickMove(stack, source, sourceIndex, target, targetIndex) {
-    commitMove(stack, source, sourceIndex, target, targetIndex);
+  function commitFlickMove(stack, source, sourceIndex, target, targetIndex, options) {
+    commitMove(stack, source, sourceIndex, target, targetIndex, options);
     if (source === 'tableau' && target === 'tableau') {
       tableauClickMemory = { cardId: stack[0].id, destIndex: targetIndex };
     }
@@ -5034,7 +5062,7 @@ function initIntro() {
       // belonged to is gone, so the move is void; that path's own
       // clearGhosts() has already taken the ghost away.
       if (state !== stateAtLaunch) return;
-      commitFlickMove(stack, source, sourceIndex, target, targetIndex);
+      commitFlickMove(stack, source, sourceIndex, target, targetIndex, { soundDelayMs: 0 }); // committing on landing - the sound is due now
     };
     // Abandoning the flight early (see flushPendingFlick) has to take
     // the ghost with it, or the card would be visible both at its
@@ -5123,6 +5151,7 @@ function initIntro() {
       cardStyle: getPreference('cardStyle', DEFAULT_CONDITION),
       cardBack: getCardBackDesignId(),
       drawCount: currentPreferenceOption(findPreferenceSection('drawCount')).id,
+      soundEffects: currentPreferenceOption(findPreferenceSection(SOUND_EFFECTS_KEY)).id,
       stats: getPreference('stats', null),
     };
   }
@@ -5575,6 +5604,9 @@ function initIntro() {
             return;
           }
           setPreference(section.key, option.id);
+          // Unlock audio inside this very tap, so switching sound on is
+          // heard on the next action rather than the one after it.
+          if (section.key === SOUND_EFFECTS_KEY && option.id === 'on') onSoundEffectsTurnedOn();
           renderSettingsPanel(); // move the selected-highlight
           render(); // apply immediately - e.g. face-down cards pick up the new back right away
         });
@@ -5784,6 +5816,7 @@ function initIntro() {
   // header comment for why calling it any earlier would have bound its
   // gate to the wrong (placeholder) promise.
   initIntro();
+  initSoundEffects(); // listeners + a background fetch of the samples; never part of the first frame
   backgroundPreloadRemaining(); // only schedules idle-time work - the board above is already rendered and interactive
   warmInactiveFaceDesignPreviews(); // same idea, for the Card Faces options the player hasn't picked yet - see its own comment
 })();
